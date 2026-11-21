@@ -14,11 +14,11 @@ const userSchema=new mongoose.Schema({
     },
     credits:{
         type:Number,
-        default:100
+        default:500
     },
     totalCredits:{
         type:Number,
-        default:100
+        default:500
     },
     planExpiresAt:Date
 
