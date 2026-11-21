@@ -4,9 +4,9 @@ const { parseOfficeAsync } = officeParserPkg || officeParserPkg.default || {}
 
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters"
 import { vectorStore } from "../config/vectorDb.js"
-import { getModel } from "../config/llmModels.js"
+import { getModelWithFallback, invokeModelWithRetry } from "../config/llmModels.js"
 import { HumanMessage, SystemMessage, AIMessage } from "@langchain/core/messages"
-import { deductCredits } from "../utils/deductCredits.js"
+import { deductCredits, refundCredits } from "../utils/deductCredits.js"
 import { checkAgentLimit } from "../config/agentLimit.js"
 import redis from "../../../shared/redis/redis.js"
 import { QdrantVectorStore } from "@langchain/qdrant"
@@ -16,7 +16,8 @@ import { getMemory } from "../config/memory.js"
 const MAX_CONTEXT_TOKENS = 6000;
 const estimateTokens = (text) => text ? Math.ceil(text.length / 4) : 0;
 
-export const pptRag=async (state)=>{
+export const pptRag = async (state) => {
+   let creditsDeducted = false;
    try {
     await checkAgentLimit(state.userId,"ppt")
     
@@ -93,7 +94,7 @@ export const pptRag=async (state)=>{
     }
     context = contextParts.join("\n\n");
       
-    const llm=await getModel("ppt-rag", state.selectedModel)
+    const { model, fallbackModel, providerName, fallbackProviderName } = await getModelWithFallback("ppt-rag", state.selectedModel)
 
     const memory = await getMemory(state.conversationId, state.userId);
     const historyMessages = memory.map(m => m.role === 'user' ? new HumanMessage(m.content) : new AIMessage(m.content));
@@ -121,16 +122,38 @@ LENGTH ADAPTATION RULES:
     `)
     ]
 
-    const response=await llm.invoke(messages)
+    const response = await invokeModelWithRetry(model, messages, {
+      userId: state.userId,
+      agent: "ppt-rag",
+      fallbackModel,
+      providerName,
+      fallbackProviderName
+    });
+
     await deductCredits(state.userId,"ppt")
-    console.log(response)
+    creditsDeducted = true;
+
     return {
       ...state,
       aiResponse:response.content
     }
 
    } catch (error) {
-    if (error.message === "Not enough credits." || error.status === 400 || error.message === "Billing service unavailable" || error.status === 503) {
+    if (creditsDeducted) {
+      try {
+        await refundCredits(state.userId, "ppt");
+      } catch (refundErr) {
+        console.error("Failed to refund PPT credits:", refundErr);
+      }
+    }
+    if (
+      error.message === "Not enough credits." ||
+      error.status === 400 ||
+      error.message === "Billing service unavailable" ||
+      error.status === 503 ||
+      error.status === 429 ||
+      error.statusCode === 429
+    ) {
       throw error;
     }
     console.error("pptRag error:", error)

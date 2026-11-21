@@ -6,6 +6,7 @@ import cors from "cors"
 import cookieParser from "cookie-parser"
 import { getCurrentUser } from "./controllers/user.controller.js"
 import protect from "./middleware/auth.middleware.js"
+import { gatewayRateLimiter } from "./middleware/rateLimit.middleware.js"
 import { proxyWithHeader } from "./utils/proxyWithHeader.js"
 import morgan from "morgan"
 const port =process.env.PORT
@@ -120,9 +121,9 @@ app.use("/api/auth", (req, res, next) => {
     return res.status(404).json({ message: "Not found" })
 }, proxy(process.env.AUTH_SERVICE))
 
-app.use("/api/chat",protect,proxyWithHeader(process.env.CHAT_SERVICE))
-app.use("/api/agent",protect,proxyWithHeader(process.env.AGENT_SERVICE))
-app.use("/api/billing",protect,proxyWithHeader(process.env.BILLING_SERVICE))
+app.use("/api/chat",protect,gatewayRateLimiter,proxyWithHeader(process.env.CHAT_SERVICE))
+app.use("/api/agent",protect,gatewayRateLimiter,proxyWithHeader(process.env.AGENT_SERVICE))
+app.use("/api/billing",protect,gatewayRateLimiter,proxyWithHeader(process.env.BILLING_SERVICE))
 app.get("/api/me",protect,getCurrentUser)
 app.get("/",(req,res)=>{
     res.json({message:"hello from gateway v5"})

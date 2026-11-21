@@ -1,50 +1,52 @@
 import redis from "../../../shared/redis/redis.js"
 
 const Limits = {
-    chat: 20,
-    coding: 5,
-    pdf: 5,
-    ppt: 5,
-    image: 5,
-    search: 5
+    chat: 60,
+    coding: 30,
+    pdf: 15,
+    ppt: 15,
+    image: 15,
+    vision: 15,
+    search: 30
 }
 
 export const checkAgentLimit = async (userId, agent) => {
-    const max = Limits[agent] || Limits["chat"]
-    const key = `rate:${userId}:${agent}`
-    const count = await redis.incr(key)
-    if (count == 1) {
-        await redis.expire(key, 60)
-    }
-
-    const ttl = await redis.ttl(key)
-
-    if (count > max) {
-        const minutes = Math.floor(ttl / 60)
-        const seconds = (ttl % 60)
-        const time = minutes > 0 ? ` ${minutes}m : ${seconds}s` : `${seconds}s`
-
-        const error = new Error(`Rate limit exceeded for ${agent}.`);
-        error.status = 429
-        error.data = {
-            success: false,
-            agent,
-            limit: max,
-            remainingTime: ttl,
-            retryAfter: time,
-            message: `You have reached the ${agent} limit (${max} requests/minute). Try again in ${time}.`
+    try {
+        const max = Limits[agent] || Limits["chat"]
+        const key = `rate:${userId}:${agent}`
+        const count = await redis.incr(key)
+        if (count == 1) {
+            await redis.expire(key, 60)
         }
 
-        throw error
-  
-}
+        const ttl = await redis.ttl(key)
+        const retryAfter = ttl > 0 ? ttl : 60
 
-return {
-    remaining: max - count,
-    limit: max
- 
-}
-  
+        if (count > max) {
+            console.log(`[429 RATE LIMIT] service: agent, limiter: checkAgentLimit, userId: ${userId}, Retry-After: ${retryAfter}`);
 
-   
+            const error = new Error("Too many requests. Please wait a minute and try again.");
+            error.status = 429
+            error.statusCode = 429
+            error.retryAfter = retryAfter
+            error.data = {
+                success: false,
+                agent,
+                limit: max,
+                retryAfter,
+                error: "Too many requests. Please wait a minute and try again."
+            }
+
+            throw error
+        }
+
+        return {
+            remaining: max - count,
+            limit: max
+        }
+    } catch (err) {
+        if (err.status === 429) throw err;
+        console.error("checkAgentLimit error:", err.message);
+        return { remaining: 10, limit: 60 };
+    }
 }

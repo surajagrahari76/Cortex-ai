@@ -3,6 +3,7 @@ import { app } from "../config/firebase.js"
 import User from "../models/user.model.js"
 import redis from "../../../shared/redis/redis.js"
 import crypto from "crypto"
+import { findUser, deductUserCredits } from "../utils/credits.js"
 
 export const login = async (req, res) => {
     try {
@@ -139,7 +140,7 @@ export const updateUserPayment = async (req, res) => {
 export const getUserCredits = async (req, res) => {
     try {
         const userId = req.params.userId || req.body.userId;
-        const user = await User.findById(userId);
+        const user = await findUser(userId);
 
         if (!user) {
             return res.status(404).json({ message: "User not found" });
@@ -163,54 +164,28 @@ export const getUserCredits = async (req, res) => {
         return res.status(200).json({ success: true, credits: user.credits, totalCredits: user.totalCredits });
     } catch (error) {
         console.error("getUserCredits error:", error);
-        return res.status(500).json({ message: `getUserCredits error ${error}` });
+        return res.status(500).json({ message: `getUserCredits error ${error.message || error}` });
     }
 };
 
 export const deductCredits = async (req, res) => {
     try {
-        const { userId, agent } = req.body
-        
-        const COST = {
-            chat: 1,
-            search: 5,
-            coding: 10,
-            pdf: 10,
-            ppt: 10,
-            vision: 10
-        };
+        const { userId, agent } = req.body;
+        const result = await deductUserCredits(userId, agent);
 
-        const user=await User.findById(userId)
-
-        if(!user){
-            return res.status(404).json({message:"user not found"})
+        if (!result.success) {
+            if (result.notFound) {
+                return res.status(404).json({ message: result.error || "User not found" });
+            }
+            if (result.serviceUnavailable) {
+                return res.status(503).json({ message: result.error || "Billing service unavailable" });
+            }
+            return res.status(400).json({ message: result.error || "Not enough credits." });
         }
 
-        const requiredCredits=COST[agent] || 1
-        console.log(`[AUTH deductCredits] userId: ${userId}, balance: ${user.credits}, cost: ${requiredCredits}, source: mongodb`);
-        if(user.credits<requiredCredits){
-            return res.status(400).json({message:"Not enough credits."})
-        }
-        user.credits-=requiredCredits
-        await user.save()
-
-        const sessionId = await redis.get(`user-session-${user?._id}`)
-        if (sessionId) {
-            await redis.set(`session-${sessionId}`, JSON.stringify({
-                userId: user._id,
-                name: user.name,
-                email: user.email,
-                avatar: user.avatar,
-                plan: user.plan,
-                credits: user.credits,
-                totalCredits: user.totalCredits,
-                planExpiresAt: user.planExpiresAt
-            }), "EX", 7 * 24 * 60 * 60)
-        }
-
-        return res.status(200).json({ success: true ,credits:user.credits})
+        return res.status(200).json({ success: true, credits: result.credits });
     } catch (error) {
         console.error("deduct credits error:", error);
-        return res.status(500).json({ message: `deduct credits error ${error}` })
+        return res.status(500).json({ message: `deduct credits error ${error.message || error}` });
     }
-}
+};

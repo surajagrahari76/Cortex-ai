@@ -1,34 +1,20 @@
-import axios from "axios"
+import { deductUserCredits, refundUserCredits } from "./credits.js";
 
 export const deductCredits = async (userId, agent) => {
-    try {
-        const INTERNAL_KEY = (process.env.INTERNAL_API_KEY || "").replace(/[^\x21-\x7E]/g, "").trim();
-        const { data } = await axios.post(
-            `${process.env.AUTH_SERVICE}/deduct-credits`,
-            { userId, agent },
-            {
-                headers: {
-                    "x-internal-key": INTERNAL_KEY
-                },
-                timeout: 10000
-            }
-        )
-        return data
-    } catch (error) {
-        const status = error.response?.status;
-        console.error("deductCredits error. Status:", status || error.code || error.message);
+    const result = await deductUserCredits(userId, agent);
 
-        if (status === 400 && error.response?.data?.message === "Not enough credits.") {
-            const err = new Error("Not enough credits.");
-            err.status = 400;
-            err.data = { message: "Not enough credits." };
+    if (!result.success) {
+        if (result.notFound) {
+            const err = new Error("User not found");
+            err.status = 404;
+            err.data = { message: "User not found" };
             throw err;
         }
 
-        if (status === 404) {
-            const err = new Error(error.response?.data?.message || "User not found");
-            err.status = 404;
-            err.data = { message: err.message };
+        if (result.error === "Not enough credits.") {
+            const err = new Error("Not enough credits.");
+            err.status = 400;
+            err.data = { message: "Not enough credits." };
             throw err;
         }
 
@@ -37,4 +23,15 @@ export const deductCredits = async (userId, agent) => {
         err.data = { message: "Billing service unavailable" };
         throw err;
     }
-}
+
+    return result;
+};
+
+export const refundCredits = async (userId, agent) => {
+    try {
+        const result = await refundUserCredits(userId, agent);
+        return result;
+    } catch (err) {
+        console.error("refundCredits error:", err);
+    }
+};

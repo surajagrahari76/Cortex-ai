@@ -29,6 +29,10 @@ function ChatInput() {
     }
   }, [value])
 
+  useEffect(() => {
+    dispatch(setIsLoading(false))
+  }, [selectedConversation?._id, selectedAgent, dispatch])
+
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
@@ -78,6 +82,7 @@ function ChatInput() {
 
 
   const handleSendMessage = async () => {
+    console.log("[ChatInput] handleSendMessage called", { valueLength: value.trim().length, isLoading });
     if (!value.trim() || isLoading) return;
 
     dispatch(setIsLoading(true))
@@ -128,6 +133,8 @@ function ChatInput() {
       }
     } catch (error) {
       console.error("handleSendMessage error:", error)
+      const errText = error?.message || "An unexpected error occurred. Please try again."
+      dispatch(appendMessageChunk(`\n\n⚠️ ${errText}`))
     } finally {
       dispatch(setIsLoading(false))
       setSelectedFile(null)
@@ -277,11 +284,16 @@ function ChatInput() {
           placeholder='Ask Anything...'
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
+            console.log("[ChatInput] keyHandler", {
+              key: e.key,
+              shiftKey: e.shiftKey,
+              isComposing: e.nativeEvent?.isComposing,
+              valueLength: value.length,
+              isLoading
+            });
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
               e.preventDefault();
-              if (value.trim() && !isLoading) {
-                handleSendMessage();
-              }
+              handleSendMessage();
             }
           }}
           value={value}

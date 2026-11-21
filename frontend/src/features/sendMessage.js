@@ -1,22 +1,39 @@
 async function sendMessage(payload, onChunk) {
   try {
+    const headers = {};
+    if (payload instanceof FormData) {
+      const agentType = payload.get("agent");
+      if (agentType) headers["x-agent-type"] = agentType;
+    }
+
     const response = await fetch("/api/agent/chat", {
       method: "POST",
+      headers,
       body: payload,
       credentials: "include" // for axios withCredentials parity
     });
 
     if (!response.ok) {
-      let errMessage = `Error: ${response.statusText || response.status}`;
+      let errMessage = response.status === 429
+        ? "Too many requests. Please wait a minute and try again."
+        : (response.status === 503 ? "Billing service is temporarily unavailable. Please try again shortly." : `Error: ${response.statusText || response.status}`);
       try {
         const errData = await response.json();
-        if (errData && errData.message) {
-          errMessage = errData.message;
+        if (errData) {
+          if (errData.error) {
+            errMessage = typeof errData.error === "string" ? errData.error : (errData.error.message || errMessage);
+          } else if (errData.message) {
+            errMessage = errData.message;
+          }
         }
       } catch (e) { }
 
+      if (errMessage === "Billing service unavailable" || response.status === 503) {
+        errMessage = "Billing service is temporarily unavailable. Please try again shortly.";
+      }
+
       if (onChunk && errMessage && errMessage !== 'undefined') {
-        onChunk(errMessage);
+        onChunk(`⚠️ ${errMessage}`);
       }
       return { error: errMessage };
     }

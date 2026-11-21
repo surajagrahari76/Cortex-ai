@@ -2,6 +2,7 @@ import axios from "axios"
 import { graph } from "../graph/graph.js"
 import { addMessage, popLastAssistantMessage } from "../config/memory.js"
 import redis from "../../../shared/redis/redis.js"
+import { checkUserCredits } from "../utils/credits.js"
 
 export const agent = async (req, res, next) => {
     try {
@@ -33,66 +34,16 @@ export const agent = async (req, res, next) => {
             }
         }
 
-        // Check user credits BEFORE running graph
-        const COST = {
-            chat: 1,
-            search: 5,
-            coding: 10,
-            pdf: 10,
-            ppt: 10,
-            vision: 10
-        }
-        const requiredCredits = COST[agentType] || 1
-
-        let userCredits = null
-        let balanceSource = "none"
-
-        const sessionId = await redis.get(`user-session-${userId}`)
-        if (sessionId) {
-            const sessionData = await redis.get(`session-${sessionId}`)
-            if (sessionData) {
-                try {
-                    const parsed = JSON.parse(sessionData)
-                    if (parsed.credits !== undefined) {
-                        userCredits = Number(parsed.credits)
-                        balanceSource = "redis-session"
-                    }
-                } catch (e) {}
+        // Authoritative credit check before running graph (MongoDB verified)
+        const checkResult = await checkUserCredits(userId, agentType);
+        if (!checkResult.allowed) {
+            if (checkResult.notFound) {
+                return res.status(404).json({ message: "User not found" });
             }
-        }
-        if (userCredits === null && req.headers["x-user-credits"] !== undefined) {
-            userCredits = Number(req.headers["x-user-credits"])
-            balanceSource = "header-x-user-credits"
-        }
-
-        // If Redis/header cache is missing or indicates lower credits than required,
-        // ALWAYS query the auth service (which reads directly from MongoDB auth.users)
-        // to prevent false "Not enough credits." errors due to stale or zero cache.
-        if (userCredits === null || userCredits < requiredCredits) {
-            try {
-                const INTERNAL_KEY = (process.env.INTERNAL_API_KEY || "").replace(/[^\x21-\x7E]/g, "").trim();
-                const authRes = await axios.get(`${process.env.AUTH_SERVICE}/user-credits/${userId}`, {
-                    headers: { "x-internal-key": INTERNAL_KEY },
-                    timeout: 5000
-                });
-                if (authRes.data && authRes.data.credits !== undefined) {
-                    userCredits = Number(authRes.data.credits);
-                    balanceSource = "auth-service-mongodb";
-                }
-            } catch (authErr) {
-                const statusCode = authErr.response?.status;
-                console.error("Billing/auth service credit check failed. Status code:", statusCode || authErr.code || authErr.message);
-                if (statusCode === 404) {
-                    return res.status(404).json({ message: "User not found" });
-                }
-                return res.status(503).json({ message: "Billing service unavailable" });
+            if (checkResult.error === "Not enough credits.") {
+                return res.status(400).json({ message: "Not enough credits." });
             }
-        }
-
-        console.log(`[CREDIT CHECK] userId: ${userId}, balance: ${userCredits}, cost: ${requiredCredits}, source: ${balanceSource}`);
-
-        if (userCredits !== null && userCredits < requiredCredits) {
-            return res.status(400).json({ message: "Not enough credits." });
+            return res.status(503).json({ message: "Billing service unavailable" });
         }
 
         if (isEdit) {
@@ -159,6 +110,20 @@ export const agent = async (req, res, next) => {
 
     } catch (error) {
         console.error("agent.controller caught error:", error);
+
+        const is429 = error.status === 429 || error.statusCode === 429 || error.response?.status === 429 || (error.message && (error.message.includes("Too many requests") || error.message.includes("Rate limit") || error.message.includes("429")));
+        const retryAfter = error.retryAfter || error.response?.headers?.["retry-after"] || 60;
+
+        if (is429) {
+            console.log(`[429 DETECTED] service: agent, userId: ${userId}, Retry-After: ${retryAfter}`);
+            if (res.headersSent) {
+                res.write(`data: ${JSON.stringify({ type: "error", message: "Too many requests. Please wait a minute and try again." })}\n\n`);
+                return res.end();
+            }
+            res.setHeader("Retry-After", String(retryAfter));
+            return res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+        }
+
         if (res.headersSent) {
             res.write(`data: ${JSON.stringify({ type: "error", message: error.message || "Request failed" })}\n\n`);
             return res.end();

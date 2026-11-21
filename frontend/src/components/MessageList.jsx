@@ -46,6 +46,7 @@ function MessageList() {
        }
      } catch (error) {
        console.error("handleRegenerate error:", error);
+       dispatch(appendMessageChunk(`\n\n⚠️ ${error?.message || "Failed to regenerate response."}`));
      } finally {
        dispatch(setIsLoading(false));
      }
@@ -75,6 +76,7 @@ function MessageList() {
        }
      } catch (error) {
        console.error("handleEdit error:", error);
+       dispatch(appendMessageChunk(`\n\n⚠️ ${error?.message || "Failed to edit response."}`));
      } finally {
        dispatch(setIsLoading(false));
      }

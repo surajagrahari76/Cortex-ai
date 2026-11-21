@@ -1,4 +1,4 @@
-import { getModel } from "../config/llmModels.js"
+import { getModelWithFallback, invokeModelWithRetry } from "../config/llmModels.js"
 import { agent } from "../controllers/agent.controller.js"
 
 export const router = async (state) => {
@@ -39,7 +39,7 @@ if(state.file.mimetype==="application/pdf"){
   
 
 
-  const llm = await getModel("router")
+  const { model, fallbackModel, providerName, fallbackProviderName } = await getModelWithFallback("router")
   const prompt = `You are an agent router.
 
 Available agents:
@@ -98,11 +98,17 @@ User Query:
  ${state.prompt}
 `
 
-  const response = await llm.invoke(prompt)
+  const response = await invokeModelWithRetry(model, prompt, {
+    userId: state.userId,
+    agent: "router",
+    fallbackModel,
+    providerName,
+    fallbackProviderName
+  });
 
   return {
     ...state,
-    agent: response.content
+    agent: (response.content || "")
       .trim()
       .toLowerCase()
   }
