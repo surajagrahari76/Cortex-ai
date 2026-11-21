@@ -69,7 +69,7 @@ _Link expires in 10 minutes._`
 }
 
     } catch (error) {
-        if (error.message === "Not enough credits." || error.status === 400) {
+        if (error.message === "Not enough credits." || error.status === 400 || error.message === "Billing service unavailable" || error.status === 503) {
             throw error
         }
         console.error("pptAgent error:", error)

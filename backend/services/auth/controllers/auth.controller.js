@@ -136,6 +136,37 @@ export const updateUserPayment = async (req, res) => {
 }
 
 
+export const getUserCredits = async (req, res) => {
+    try {
+        const userId = req.params.userId || req.body.userId;
+        const user = await User.findById(userId);
+
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        console.log(`[AUTH getUserCredits] userId: ${userId}, balance: ${user.credits}, source: mongodb`);
+
+        const sessionId = await redis.get(`user-session-${user._id}`);
+        if (sessionId) {
+            const sessionData = await redis.get(`session-${sessionId}`);
+            if (sessionData) {
+                try {
+                    const parsed = JSON.parse(sessionData);
+                    parsed.credits = user.credits;
+                    parsed.totalCredits = user.totalCredits;
+                    await redis.set(`session-${sessionId}`, JSON.stringify(parsed), "EX", 7 * 24 * 60 * 60);
+                } catch (e) {}
+            }
+        }
+
+        return res.status(200).json({ success: true, credits: user.credits, totalCredits: user.totalCredits });
+    } catch (error) {
+        console.error("getUserCredits error:", error);
+        return res.status(500).json({ message: `getUserCredits error ${error}` });
+    }
+};
+
 export const deductCredits = async (req, res) => {
     try {
         const { userId, agent } = req.body
@@ -152,10 +183,11 @@ export const deductCredits = async (req, res) => {
         const user=await User.findById(userId)
 
         if(!user){
-            return res.status(400).json({message:"user not found"})
+            return res.status(404).json({message:"user not found"})
         }
 
         const requiredCredits=COST[agent] || 1
+        console.log(`[AUTH deductCredits] userId: ${userId}, balance: ${user.credits}, cost: ${requiredCredits}, source: mongodb`);
         if(user.credits<requiredCredits){
             return res.status(400).json({message:"Not enough credits."})
         }

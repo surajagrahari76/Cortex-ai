@@ -78,56 +78,63 @@ function ChatInput() {
 
 
   const handleSendMessage = async () => {
+    if (!value.trim() || isLoading) return;
+
     dispatch(setIsLoading(true))
-    let conversation = selectedConversation
-    if (!conversation) {
-      dispatch(setMessages([]))
-      const conv = await createConversation()
-      if (!conv) {
-        dispatch(setIsLoading(false))
-        return
+    try {
+      let conversation = selectedConversation
+      if (!conversation) {
+        dispatch(setMessages([]))
+        const conv = await createConversation()
+        if (!conv) {
+          return
+        }
+        dispatch(setSelectedConversation(conv))
+
+        dispatch(addConversation(conv))
+        conversation = conv
       }
-      dispatch(setSelectedConversation(conv))
 
-      dispatch(addConversation(conv))
-      conversation = conv
+      if (conversation.title == "New Chat") {
+        await updateConversation({ id: conversation?._id, title: value.trim() })
+        dispatch(setConvTitle({ conversationId: conversation?._id, title: value.slice(0, 40) }))
+      }
+
+      const promptText = value.trim()
+      const currentFile = selectedFile
+
+      const formData = new FormData()
+      formData.append("prompt", promptText)
+      formData.append("conversationId", conversation?._id)
+      formData.append("agent", selectedAgent.toLowerCase())
+      formData.append("model", selectedModel)
+      if (currentFile) {
+        formData.append("file", currentFile)
+      }
+
+      dispatch(addMessage({ role: "user", content: promptText }))
+      setValue("")
+
+      // Dispatch an empty assistant message to be filled by the stream
+      dispatch(addMessage({ role: "assistant", content: "", images: [] }))
+
+      const data = await sendMessage(formData, (chunk) => {
+        dispatch(appendMessageChunk(chunk))
+      })
+
+      if (data && !data.error) {
+        dispatch(setArtifacts(data.artifacts || []))
+        dispatch(updateLastMessage({ images: data.images }))
+      }
+    } catch (error) {
+      console.error("handleSendMessage error:", error)
+    } finally {
+      dispatch(setIsLoading(false))
+      setSelectedFile(null)
+      if (fileRef.current) {
+        fileRef.current.value = ""
+      }
     }
-
-    if (conversation.title == "New Chat") {
-      await updateConversation({ id: conversation?._id, title: value.trim() })
-      dispatch(setConvTitle({ conversationId: conversation?._id, title: value.slice(0, 40) }))
-    }
-
-
-    console.log(selectedFile)
-    const formData = new FormData()
-    formData.append("prompt", value.trim())
-    formData.append("conversationId", conversation?._id)
-    formData.append("agent", selectedAgent.toLowerCase())
-    formData.append("model", selectedModel)
-    if (selectedFile) {
-      formData.append("file", selectedFile)
-    }
-
-
-
-    dispatch(addMessage({ role: "user", content: value.trim() }))
-    setValue("")
-    
-    // Dispatch an empty assistant message to be filled by the stream
-    dispatch(addMessage({ role: "assistant", content: "", images: [] }))
-
-    const data = await sendMessage(formData, (chunk) => {
-      dispatch(appendMessageChunk(chunk))
-    })
-    
-    dispatch(setIsLoading(false))
-    setSelectedFile(null)
-    if (data && !data.error) {
-      dispatch(setArtifacts(data.artifacts || []))
-      dispatch(updateLastMessage({ images: data.images }))
-    }
-    console.log(data)
   }
 
   const agents = [
@@ -270,7 +277,7 @@ function ChatInput() {
           placeholder='Ask Anything...'
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
               e.preventDefault();
               if (value.trim() && !isLoading) {
                 handleSendMessage();
@@ -301,9 +308,9 @@ function ChatInput() {
             </button>
           </div>
           <button
-            disabled={!value && isLoading}
+            disabled={!value.trim() || isLoading}
             onClick={handleSendMessage}
-            className={`flex items-center justify-center w-8 h-8 rounded-lg border-none cursor-pointer transition-all duration-150 ${value.trim() ? "bg-linear-to-br from-indigo-500 to-violet-700 hover:opacity-90 text-white" : "bg-white/[0.05] text-slate-600 cursor-not-allowed"}`}>
+            className={`flex items-center justify-center w-8 h-8 rounded-lg border-none cursor-pointer transition-all duration-150 ${value.trim() && !isLoading ? "bg-linear-to-br from-indigo-500 to-violet-700 hover:opacity-90 text-white" : "bg-white/[0.05] text-slate-600 cursor-not-allowed"}`}>
           <Send size={15} />
         </button>
       </div>

@@ -29,20 +29,25 @@ function MessageList() {
      dispatch(removeMessageAtIndex(index));
      dispatch(setIsLoading(true));
 
-     const formData = new FormData();
-     formData.append("prompt", userMsg.content);
-     formData.append("conversationId", selectedConversation?._id);
-     formData.append("agent", "auto"); 
-     formData.append("isRegenerate", "true");
+     try {
+       const formData = new FormData();
+       formData.append("prompt", userMsg.content);
+       formData.append("conversationId", selectedConversation?._id);
+       formData.append("agent", "auto"); 
+       formData.append("isRegenerate", "true");
 
-     dispatch(addMessage({ role: "assistant", content: "", images: [] }));
-     const data = await sendMessage(formData, (chunk) => {
-       dispatch(appendMessageChunk(chunk));
-     });
-     dispatch(setIsLoading(false));
-     if (data && !data.error) {
-       dispatch(setArtifacts(data.artifacts || []));
-       dispatch(updateLastMessage({ images: data.images, artifacts: data.artifacts }));
+       dispatch(addMessage({ role: "assistant", content: "", images: [] }));
+       const data = await sendMessage(formData, (chunk) => {
+         dispatch(appendMessageChunk(chunk));
+       });
+       if (data && !data.error) {
+         dispatch(setArtifacts(data.artifacts || []));
+         dispatch(updateLastMessage({ images: data.images, artifacts: data.artifacts }));
+       }
+     } catch (error) {
+       console.error("handleRegenerate error:", error);
+     } finally {
+       dispatch(setIsLoading(false));
      }
    }
 
@@ -51,22 +56,27 @@ function MessageList() {
      dispatch(sliceMessages(index));
      dispatch(setIsLoading(true));
 
-     const formData = new FormData();
-     formData.append("prompt", newContent);
-     formData.append("conversationId", selectedConversation?._id);
-     formData.append("agent", "auto"); 
-     formData.append("isEdit", "true");
-     formData.append("keepCount", String(index));
+     try {
+       const formData = new FormData();
+       formData.append("prompt", newContent);
+       formData.append("conversationId", selectedConversation?._id);
+       formData.append("agent", "auto"); 
+       formData.append("isEdit", "true");
+       formData.append("keepCount", String(index));
 
-     dispatch(addMessage({ role: "user", content: newContent }));
-     dispatch(addMessage({ role: "assistant", content: "", images: [] }));
-     const data = await sendMessage(formData, (chunk) => {
-       dispatch(appendMessageChunk(chunk));
-     });
-     dispatch(setIsLoading(false));
-     if (data && !data.error) {
-       dispatch(setArtifacts(data.artifacts || []));
-       dispatch(updateLastMessage({ images: data.images, artifacts: data.artifacts }));
+       dispatch(addMessage({ role: "user", content: newContent }));
+       dispatch(addMessage({ role: "assistant", content: "", images: [] }));
+       const data = await sendMessage(formData, (chunk) => {
+         dispatch(appendMessageChunk(chunk));
+       });
+       if (data && !data.error) {
+         dispatch(setArtifacts(data.artifacts || []));
+         dispatch(updateLastMessage({ images: data.images, artifacts: data.artifacts }));
+       }
+     } catch (error) {
+       console.error("handleEdit error:", error);
+     } finally {
+       dispatch(setIsLoading(false));
      }
    }
 

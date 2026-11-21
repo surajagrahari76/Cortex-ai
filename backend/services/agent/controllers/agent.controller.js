@@ -45,6 +45,8 @@ export const agent = async (req, res, next) => {
         const requiredCredits = COST[agentType] || 1
 
         let userCredits = null
+        let balanceSource = "none"
+
         const sessionId = await redis.get(`user-session-${userId}`)
         if (sessionId) {
             const sessionData = await redis.get(`session-${sessionId}`)
@@ -52,17 +54,45 @@ export const agent = async (req, res, next) => {
                 try {
                     const parsed = JSON.parse(sessionData)
                     if (parsed.credits !== undefined) {
-                        userCredits = parsed.credits
+                        userCredits = Number(parsed.credits)
+                        balanceSource = "redis-session"
                     }
                 } catch (e) {}
             }
         }
         if (userCredits === null && req.headers["x-user-credits"] !== undefined) {
             userCredits = Number(req.headers["x-user-credits"])
+            balanceSource = "header-x-user-credits"
         }
 
+        // If Redis/header cache is missing or indicates lower credits than required,
+        // ALWAYS query the auth service (which reads directly from MongoDB auth.users)
+        // to prevent false "Not enough credits." errors due to stale or zero cache.
+        if (userCredits === null || userCredits < requiredCredits) {
+            try {
+                const INTERNAL_KEY = (process.env.INTERNAL_API_KEY || "").replace(/[^\x21-\x7E]/g, "").trim();
+                const authRes = await axios.get(`${process.env.AUTH_SERVICE}/user-credits/${userId}`, {
+                    headers: { "x-internal-key": INTERNAL_KEY },
+                    timeout: 5000
+                });
+                if (authRes.data && authRes.data.credits !== undefined) {
+                    userCredits = Number(authRes.data.credits);
+                    balanceSource = "auth-service-mongodb";
+                }
+            } catch (authErr) {
+                const statusCode = authErr.response?.status;
+                console.error("Billing/auth service credit check failed. Status code:", statusCode || authErr.code || authErr.message);
+                if (statusCode === 404) {
+                    return res.status(404).json({ message: "User not found" });
+                }
+                return res.status(503).json({ message: "Billing service unavailable" });
+            }
+        }
+
+        console.log(`[CREDIT CHECK] userId: ${userId}, balance: ${userCredits}, cost: ${requiredCredits}, source: ${balanceSource}`);
+
         if (userCredits !== null && userCredits < requiredCredits) {
-            return res.status(400).json({ message: "Not enough credits." })
+            return res.status(400).json({ message: "Not enough credits." });
         }
 
         if (isEdit) {
@@ -133,8 +163,11 @@ export const agent = async (req, res, next) => {
             res.write(`data: ${JSON.stringify({ type: "error", message: error.message || "Request failed" })}\n\n`);
             return res.end();
         }
-        if (error.message === "Not enough credits." || error.status === 400) {
+        if (error.message === "Not enough credits." || (error.status === 400 && error.data?.message === "Not enough credits.")) {
             return res.status(400).json({ message: "Not enough credits." });
+        }
+        if (error.message === "Billing service unavailable" || error.status === 503) {
+            return res.status(503).json({ message: "Billing service unavailable" });
         }
         next(error)
     }

@@ -8,7 +8,7 @@ export const PLANS = {
 
     amount: 0,
 
-    credits: 100,
+    credits: 500,
 
     validity: 30
 
