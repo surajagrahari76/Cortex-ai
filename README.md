@@ -1,5 +1,7 @@
 # Cortex AI – Multi-Agent AI Platform
 
+![Playwright Tests](https://github.com/surajagrahari76/Cortex-ai/actions/workflows/playwright.yml/badge.svg)
+
 A full-stack, microservice-based AI chat platform built with the **MERN stack**. A **LangGraph** workflow routes each user request to one of 9 specialised agents (chat, web search, coding, PDF/PPT generation, document RAG with **Qdrant**, image analysis and image generation), with responses streamed to a React UI.
 
 ## Features
@@ -31,6 +33,7 @@ A full-stack, microservice-based AI chat platform built with the **MERN stack**.
 | AI | LangGraph, LangChain, Groq, Google Gemini, OpenRouter, Tavily |
 | Databases | MongoDB, Redis, Qdrant (vector DB) |
 | Auth / Payments | Firebase Auth + Admin SDK, JWT/session cookies, Razorpay |
+| Testing | Playwright (E2E) |
 | Storage / DevOps | AWS S3, Docker, GitHub Actions |
 
 ## Architecture
@@ -126,7 +129,9 @@ Cortex-ai/
 │   ├── shared/redis/
 │   └── docker-compose.yml
 ├── frontend/               # React + Vite app
-└── .github/workflows/      # CI/CD
+├── tests/                  # Playwright E2E tests
+├── playwright.config.ts
+└── .github/workflows/      # CI/CD (Playwright tests on every push)
 ```
 
 ## Deployment
@@ -139,6 +144,14 @@ The frontend is deployed on Vercel and microservices on Render (or container pla
 - **billing service**: `MONGODB_URI`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `AUTH_SERVICE`, `INTERNAL_API_KEY`
 - **gateway**: `FRONTEND_URL`, `REDIS_URL`, `AUTH_SERVICE`, `CHAT_SERVICE`, `AGENT_SERVICE`, `BILLING_SERVICE`, `INTERNAL_API_KEY`
 - **frontend**: `VITE_SERVER_URL`, `VITE_FIREBASE_API_KEY`, `VITE_RAZORPAY_KEY_ID`
+
+## Testing
+
+End-to-end tests are written with Playwright and run automatically on every push via GitHub Actions.
+
+- Covers: empty form, invalid credentials, Google sign-in popup
+- Run locally: `npx playwright test`
+- Tests live in `tests/login.spec.ts`
 
 ## Screenshots
 
