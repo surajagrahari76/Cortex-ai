@@ -155,7 +155,15 @@ End-to-end tests are written with Playwright and run automatically on every push
 
 ## Screenshots
 
-_Add screenshots here (chat UI, RAG answer, PPT/PDF generation, billing)._
+### Landing Page
+![Landing](docs/screenshots/landing.png)
+
+### Code Generation with Syntax Highlighting
+![Code block](docs/screenshots/code-block.png)
+
+### PDF Generation Agent
+![PDF generation](docs/screenshots/pdf-generation.png)
+
 
 ## Author
 
