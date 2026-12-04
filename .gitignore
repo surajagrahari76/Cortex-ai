@@ -73,3 +73,10 @@ firebase-adminsdk*.json
 tmp/
 backend/services/agent/temp/
 backend/services/agent/temp.pptx
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

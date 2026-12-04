@@ -1,0 +1,23 @@
+{
+  "name": "1.cortexai",
+  "version": "1.0.0",
+  "description": "A full-stack, microservice-based AI chat platform built with the **MERN stack**. A **LangGraph** workflow routes each user request to one of 9 specialised agents (chat, web search, coding, PDF/PPT generation, document RAG with **Qdrant**, image analysis and image generation), with responses streamed to a React UI.",
+  "main": "ervicesauthmodelsuser.model.jstype backendservicesauthmodelsuser.model.js",
+  "scripts": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/surajagrahari76/Cortex-ai.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/surajagrahari76/Cortex-ai/issues"
+  },
+  "homepage": "https://github.com/surajagrahari76/Cortex-ai#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11"
+  }
+}
